@@ -17,6 +17,7 @@ const DATASET_LABELS: Record<DatasetSyncStatus["dataset"], { source: string; det
   gsc_queries: { source: "Search Console", detail: "クエリ別" },
   ga4_landing_pages: { source: "GA4", detail: "ランディングページ × チャネル" },
   ga4_pages: { source: "GA4", detail: "ページ別の表示回数" },
+  ga4_page_referrers: { source: "GA4", detail: "ページ × 参照元の表示回数" },
 };
 
 const DAY_STATE_LABELS: Record<RecentDay["state"], string> = {

@@ -42,5 +42,6 @@ CookieにSecure属性と`__Host-`接頭辞を使うので、`http://localhost`�
 | `gsc_queries` | `gsc_query_daily` | Search Consoleのページ×クエリ×日 |
 | `ga4_landing_pages` | `ga4_landing_daily` | GA4のランディングページ×チャネル×日のセッション |
 | `ga4_pages` | `ga4_page_daily` | GA4のホスト名×ページのパス×日の表示回数とエンゲージメント時間 |
+| `ga4_page_referrers` | `ga4_page_referrer_daily` | GA4のホスト名×ページのパス×参照元×セッションの参照元・メディア・広告のコンテンツ×日の表示回数 |
 
-日・データセットごとの取り込みの状態は`sync_days`に、削除の予約は`pending_purges`に持ちます。どちらも`dataset`をCHECK制約で上の4つに限っているため、データセットを足すとdrizzle-kitが両テーブルを作り直すマイグレーションを生成します。この2つは外部キーで参照されていないため、作り直しで行は失われません。`0005`では新しい列`last_thresholded`を古いテーブルからコピーする行をdrizzle-kitが生成したため、手で取り除いています。
+日・データセットごとの取り込みの状態は`sync_days`に、削除の予約は`pending_purges`に持ちます。どちらも`dataset`をCHECK制約で上のデータセットに限っているため、データセットを足すとdrizzle-kitが両テーブルを作り直すマイグレーションを生成します。この2つは外部キーで参照されていないため、作り直しで行は失われません。`0005`では新しい列`last_thresholded`を古いテーブルからコピーする行をdrizzle-kitが生成したため、手で取り除いています。`src/db/schema.ts`の`DATASET_CHECK`は`DATASETS`とは別に書いた文字列なので、データセットを足すときは両方を直してください。

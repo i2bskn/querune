@@ -266,8 +266,9 @@ describe("runDailySync", () => {
     expect(sentDays("gsc_queries")).toEqual(datesFrom("2026-10-29", 7));
     expect(sentDays("ga4_landing_pages")).toEqual(datesFrom("2026-10-26", 10));
     expect(sentDays("ga4_pages")).toEqual(datesFrom("2026-10-26", 10));
+    expect(sentDays("ga4_page_referrers")).toEqual(datesFrom("2026-10-26", 10));
     expect(queue.messages.filter((m) => m.kind === "sync" && m.siteId === gscOnly.id)).toHaveLength(14);
-    expect(queue.messages).toHaveLength(48);
+    expect(queue.messages).toHaveLength(58);
     // Only the manual imports accept a day without rows.
     expect(queue.messages.some((m) => m.kind === "sync" && m.acceptEmpty !== undefined)).toBe(false);
   });
@@ -419,7 +420,7 @@ describe("runDailySync", () => {
       await runDailySync({ db: d1, queue, now: FRESH_NOW, serviceAccountKey: key, mode: "fresh" });
       // The sites and the time zones (one batch), and the imports (one batch).
       expect(count()).toBe(2);
-      expect(queue.messages.length).toBe(100 * 20);
+      expect(queue.messages.length).toBe(100 * 25);
     });
   });
 
@@ -489,7 +490,7 @@ describe("runDailySync", () => {
     await run();
     expect(error).toHaveBeenCalledWith("daily sync failed", expect.objectContaining({ name: "EnqueueError" }));
     expect(queue.messages).toEqual([{ kind: "purge", purgeId }]);
-    expect(await countTable("sync_days")).toBe(34);
+    expect(await countTable("sync_days")).toBe(44);
   });
 
   it("makes 4 D1 queries with 100 sites", async () => {
@@ -499,7 +500,7 @@ describe("runDailySync", () => {
     await run(d1);
     // The sites and the time zones (one batch), the days to import again, the imports (one batch) and the purges.
     expect(count()).toBe(4);
-    expect(queue.messages.length).toBe(100 * 34 + 1);
+    expect(queue.messages.length).toBe(100 * 44 + 1);
   });
 });
 
@@ -520,6 +521,7 @@ describe("ga4_pages", () => {
   it("refreshes 10 days, like ga4_landing_pages", () => {
     expect(REFRESH_DAYS.ga4_pages).toBe(10);
     expect(REFRESH_DAYS.ga4_pages).toBe(REFRESH_DAYS.ga4_landing_pages);
+    expect(REFRESH_DAYS.ga4_page_referrers).toBe(REFRESH_DAYS.ga4_landing_pages);
   });
 
   it("is imported for the sites with a GA4 property only", () => {
@@ -528,6 +530,7 @@ describe("ga4_pages", () => {
       "gsc_queries",
       "ga4_landing_pages",
       "ga4_pages",
+      "ga4_page_referrers",
     ]);
     expect(datasetsOf({ id: site.id, gscProperty: GSC, ga4PropertyId: null })).toEqual(["gsc_pages", "gsc_queries"]);
     expect(propertyOf({ id: site.id, gscProperty: GSC, ga4PropertyId: GA4 }, "ga4_pages")).toBe(GA4);

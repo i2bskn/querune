@@ -147,7 +147,7 @@ export type Coverage = {
   time_zone: string | null;
   // Only when the available days have more than one time zone.
   time_zones?: string[];
-  // Only with withThresholded (ga4_pages): the available days whose last import was subject to GA4 thresholding or
+  // Only with withThresholded (ga4_pages, ga4_page_referrers): the available days whose last import was subject to GA4 thresholding or
   // had an "(other)" row.
   thresholded_days?: number;
 };

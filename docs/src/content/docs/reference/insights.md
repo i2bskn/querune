@@ -66,7 +66,7 @@ description: 管理画面の実績とサイトの一覧に使う集計のAPI。
 - `search`・`sessions`の`coverage`にも`pending_days`と`upcoming_days`があります。画面は`pending_days`を「取得待ち」として出します。
 - `upcoming_days`は集計前の日数です。取得済みでなく今のプロパティの取り込みの記録もない日のうち、データセットの期待される最新日（そのタイムゾーンの昨日）以降の日を数えます。定期の取り込みがまだその日を取りに来ていないだけなので、画面は「集計前」として出します。`missing_days`の内数で、`pending_days`とは重なりません。
 - 画面は`missing_days`から`pending_days`と`upcoming_days`を引いた日数を「欠損」として出します。
-- 既定の期間の最後の日（`end`の省略時）は、`gsc_pages`・`gsc_queries`・`ga4_landing_pages`の取得済みの最新の日です。`ga4_pages`は含めません。
+- 既定の期間の最後の日（`end`の省略時）は、`gsc_pages`・`gsc_queries`・`ga4_landing_pages`の取得済みの最新の日です。`ga4_pages`と`ga4_page_referrers`は含めません。
 - `memos`は期間の前後1日を含めて作成されたメモを新しい順に100件までです。画面はブラウザの日付で各日に並べます。
 - クエリが正しくなければ400 `invalid_query`、サイトか記事（別のサイトの記事を含む）がなければ404 `not_found`です。
 

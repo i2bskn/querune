@@ -26,11 +26,17 @@ export const sites = sqliteTable("sites", {
 export type SiteRow = typeof sites.$inferSelect;
 
 // The datasets that are imported for each site (src/sync/).
-export const DATASETS = ["gsc_pages", "gsc_queries", "ga4_landing_pages", "ga4_pages"] as const;
-const DATASET_CHECK = sql.raw("('gsc_pages', 'gsc_queries', 'ga4_landing_pages', 'ga4_pages')");
+export const DATASETS = ["gsc_pages", "gsc_queries", "ga4_landing_pages", "ga4_pages", "ga4_page_referrers"] as const;
+// Keep in line with DATASETS: a change here changes the CHECK constraints of sync_days and pending_purges, which
+// drizzle-kit applies by rebuilding both tables.
+const DATASET_CHECK = sql.raw("('gsc_pages', 'gsc_queries', 'ga4_landing_pages', 'ga4_pages', 'ga4_page_referrers')");
 
 // The datasets imported from GA4: their property is the GA4 property ID and their dates are in its time zone.
-export const GA4_DATASETS = ["ga4_landing_pages", "ga4_pages"] as const satisfies readonly (typeof DATASETS)[number][];
+export const GA4_DATASETS = [
+  "ga4_landing_pages",
+  "ga4_pages",
+  "ga4_page_referrers",
+] as const satisfies readonly (typeof DATASETS)[number][];
 
 export function isGa4Dataset(dataset: (typeof DATASETS)[number]): dataset is (typeof GA4_DATASETS)[number] {
   return (GA4_DATASETS as readonly string[]).includes(dataset);
@@ -114,6 +120,54 @@ export const ga4PageDaily = sqliteTable(
     runId: text("run_id").notNull(),
   },
   (t) => [primaryKey({ columns: [t.siteId, t.property, t.date, t.hostName, t.pagePath] })],
+);
+
+// GA4, by host name, page path, page referrer, session source, medium and manual ad content (utm_content) and day:
+// where the views of each page came from. property is the GA4 property ID; date is in the time zone of the property.
+// No query string is stored: the page path comes without one (pagePath, not pagePathPlusQueryString), UTM parameters
+// arrive through the session dimensions, and only the host and the path of the referrer are kept. The key of the
+// referrer is a hash of pageReferrer as GA4 returned it (src/google/analytics.ts), so that two referrers that differ
+// only by their query string never fold into one row (the upsert would overwrite one with the other).
+export const ga4PageReferrerDaily = sqliteTable(
+  "ga4_page_referrer_daily",
+  {
+    siteId: text("site_id").notNull(),
+    property: text("property").notNull(),
+    date: text("date").notNull(),
+    // hostName as GA4 returned it, including "(not set)".
+    hostName: text("host_name").notNull(),
+    // pagePath (a path without the query string) as GA4 returned it, including "(not set)".
+    pagePath: text("page_path").notNull(),
+    // The SHA-256 (lowercase hex) of pageReferrer as GA4 returned it, query string included.
+    referrerKey: text("referrer_key").notNull(),
+    // sessionSource, sessionMedium and sessionManualAdContent as GA4 returned them, including "(not set)".
+    sessionSource: text("session_source").notNull(),
+    sessionMedium: text("session_medium").notNull(),
+    sessionAdContent: text("session_ad_content").notNull(),
+    // The lowercase host of pageReferrer; "" when it is not an http(s) URL (none: "" or "(not set)").
+    referrerHost: text("referrer_host").notNull(),
+    // The path of pageReferrer (percent-encoded, as URL.pathname gives it), without the query string and the fragment;
+    // "" when it is not an http(s) URL.
+    referrerPath: text("referrer_path").notNull(),
+    // screenPageViews.
+    views: integer("views").notNull(),
+    runId: text("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.siteId,
+        t.property,
+        t.date,
+        t.hostName,
+        t.pagePath,
+        t.referrerKey,
+        t.sessionSource,
+        t.sessionMedium,
+        t.sessionAdContent,
+      ],
+    }),
+  ],
 );
 
 // The import state of each day of each dataset of a site. The last_* columns describe the last successful import;
