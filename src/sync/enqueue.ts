@@ -59,6 +59,7 @@ export const REFRESH_DAYS: Record<Dataset, number> = {
   gsc_queries: 7,
   ga4_landing_pages: 10,
   ga4_pages: 10,
+  ga4_page_referrers: 10,
 };
 // The fresh cron imports the last FRESH_DAYS days that are not final.
 export const FRESH_DAYS = 5;
@@ -93,8 +94,8 @@ export function propertyOf(site: SiteProperties, dataset: Dataset): string | nul
   return isGa4Dataset(dataset) ? site.ga4PropertyId : site.gscProperty;
 }
 
-// The datasets that the site imports: gsc_pages and gsc_queries with a Search Console property, ga4_landing_pages and
-// ga4_pages with a GA4 property.
+// The datasets that the site imports: gsc_pages and gsc_queries with a Search Console property, the GA4 datasets
+// (GA4_DATASETS) with a GA4 property.
 export function datasetsOf(site: SiteProperties): Dataset[] {
   return DATASETS.filter((dataset) => propertyOf(site, dataset) !== null);
 }

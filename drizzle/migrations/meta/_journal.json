@@ -57,6 +57,13 @@
       "when": 1795279320970,
       "tag": "0007_flat_raider",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797761779768,
+      "tag": "0008_page_referrers",
+      "breakpoints": true
     }
   ]
 }

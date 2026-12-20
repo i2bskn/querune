@@ -63,6 +63,7 @@ const APP_TABLES = [
   "gsc_query_daily",
   "ga4_landing_daily",
   "ga4_page_daily",
+  "ga4_page_referrer_daily",
   "sync_days",
   "pending_purges",
   "sitemap_urls",

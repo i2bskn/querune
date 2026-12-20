@@ -1143,3 +1143,61 @@ describe("GA4 page views (ga4_pages)", () => {
     expect(await countTable("pending_purges")).toBe(0);
   });
 });
+
+describe("GA4 page referrers (ga4_page_referrers)", () => {
+  it("imports the views by page and where they came from, with the host and the path of the referrer", async () => {
+    const dims = (values: string[]) => [{ value: FINAL_DATE.replace(/-/g, "") }, ...values.map((value) => ({ value }))];
+    google.api = () =>
+      Response.json({
+        rows: [
+          {
+            dimensionValues: dims(["example.com", "/lp/ai", "https://example.com/blog/a?x=1", "google", "organic", "(not set)"]),
+            metricValues: [{ value: "3" }],
+          },
+          {
+            dimensionValues: dims(["example.com", "/lp/ai", "https://example.com/blog/a", "google", "organic", "(not set)"]),
+            metricValues: [{ value: "2" }],
+          },
+          {
+            dimensionValues: dims(["example.com", "/lp/ai", "", "delvista", "article_end", "article-x"]),
+            metricValues: [{ value: "1" }],
+          },
+        ],
+        rowCount: 3,
+        metadata: { timeZone: "Asia/Tokyo" },
+      });
+    const first = await queueDay("ga4_page_referrers");
+    expect(first.property).toBe(GA4);
+    expect((await deliver(first)).acked).toBe(true);
+    expect((google.calls[0]?.body as { dimensions: { name: string }[] }).dimensions.map((d) => d.name)).toEqual([
+      "date",
+      "hostName",
+      "pagePath",
+      "pageReferrer",
+      "sessionSource",
+      "sessionMedium",
+      "sessionManualAdContent",
+    ]);
+    const { results } = await env.DB.prepare(
+      `SELECT property, date, host_name, page_path, referrer_key, session_source, session_medium, session_ad_content,
+        referrer_host, referrer_path, views, typeof(views) AS t_views, run_id
+      FROM ga4_page_referrer_daily ORDER BY views`,
+    ).all();
+    const base = { property: GA4, date: FINAL_DATE, host_name: "example.com", page_path: "/lp/ai", t_views: "integer", run_id: first.runId };
+    // Two referrers that differ only by their query string stay two rows, neither overwriting the other, and no query
+    // string is stored: the key is the SHA-256 of the referrer.
+    expect(results).toEqual([
+      { ...base, referrer_key: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", session_source: "delvista", session_medium: "article_end", session_ad_content: "article-x", referrer_host: "", referrer_path: "", views: 1 },
+      { ...base, referrer_key: "047615f48b0482e4a0db4fa4c57da4e60df083c962133e352abb780917bfef18", session_source: "google", session_medium: "organic", session_ad_content: "(not set)", referrer_host: "example.com", referrer_path: "/blog/a", views: 2 },
+      { ...base, referrer_key: "205c63c5f5d8219c890ff88534f9aeee2889568e90648406c192bf621c649d9d", session_source: "google", session_medium: "organic", session_ad_content: "(not set)", referrer_host: "example.com", referrer_path: "/blog/a", views: 3 },
+    ]);
+    expect(await day("ga4_page_referrers")).toMatchObject({
+      status: "succeeded",
+      last_data_state: "final",
+      last_row_count: 3,
+      last_time_zone: "Asia/Tokyo",
+      last_thresholded: 0,
+    });
+    expect(await countTable("ga4_page_daily")).toBe(0);
+  });
+});
