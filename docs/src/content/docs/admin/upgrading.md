@@ -18,9 +18,9 @@ description: Queruneを新しい版へ更新するときに必要な手順。
 
 ## `ga4_page_referrers`を追加した版へ更新するとき
 
-1. デプロイの前に、本番のD1にマイグレーションを適用します（`pnpm db:migrate:remote`）。このマイグレーションは`sync_days`と`pending_purges`を作り直します。コードを先にデプロイすると、新しいデータセットの行が`sync_days`と`pending_purges`のCHECK制約に違反し、毎日の取り込み・手動の取り込みの全体と、サイトの削除・GA4のプロパティの変更が失敗します。毎日の取り込み（18:00 UTC・6:00 UTC）と重ならない時間に行ってください。
-2. デプロイします。
-3. 過去の日が必要なら、取り込み状況の画面の「期間を選んで取り込む」で取り込みます。期間の取り込みは全データセットを取り直します。
+1. デプロイします。Deploy to CloudflareボタンとWorkers Buildsの`pnpm run deploy`は、マイグレーションを適用してから新しいコードを出します（[デプロイの仕組み](/querune/development/deploy/)）。このマイグレーションは`sync_days`と`pending_purges`を作り直すため、毎日の取り込み（18:00 UTC・6:00 UTC）と重ならない時間に行ってください。
+   - ほかの方法でデプロイするときは、先に本番のD1にマイグレーションを適用します（`pnpm db:migrate:remote`）。コードを先に出すと、新しいデータセットの行が`sync_days`と`pending_purges`のCHECK制約に違反し、毎日の取り込み・手動の取り込みの全体と、サイトの削除・GA4のプロパティの変更が失敗します。
+2. 過去の日が必要なら、取り込み状況の画面の「期間を選んで取り込む」で取り込みます。期間の取り込みは全データセットを取り直します。
 
 `ga4_page_referrers`はサイト全体の`final_through`に含めないため、過去の日を取り込まなくても`final_through`は`null`になりません。
 
