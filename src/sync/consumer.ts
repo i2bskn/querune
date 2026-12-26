@@ -12,7 +12,7 @@ import { clock, createDb, describeError, type Db } from "@i2bskn/workers-app-cor
 import { DATASETS, isGa4Dataset } from "../db/schema";
 import { loadConfig, type Bindings } from "../env";
 import { PAGE_ROWS, truncateMessage, type GoogleFailure } from "../google/api";
-import { fetchLandingPage, fetchPageViews } from "../google/analytics";
+import { fetchLandingPage, fetchPageReferrers, fetchPageViews } from "../google/analytics";
 import { getGoogleAccessToken } from "../google/credentials";
 import { fetchSearchAnalyticsPage } from "../google/search-console";
 import { SITE_ID_PATTERN, ULID_PATTERN } from "../ids";
@@ -102,6 +102,21 @@ export const DATASET_TABLES: Record<Dataset, DatasetTable> = {
       ["engagement_seconds", "real"],
     ],
     keys: ["host_name", "page_path"],
+  },
+  ga4_page_referrers: {
+    table: "ga4_page_referrer_daily",
+    columns: [
+      ["host_name", "text"],
+      ["page_path", "text"],
+      ["referrer_key", "text"],
+      ["session_source", "text"],
+      ["session_medium", "text"],
+      ["session_ad_content", "text"],
+      ["referrer_host", "text"],
+      ["referrer_path", "text"],
+      ["views", "integer"],
+    ],
+    keys: ["host_name", "page_path", "referrer_key", "session_source", "session_medium", "session_ad_content"],
   },
 };
 
@@ -254,7 +269,11 @@ async function fetchPage(
   now: number,
 ): Promise<{ ok: true; page: FetchedPage } | GoogleFailure> {
   if (isGa4Dataset(m.dataset)) {
-    const fetchGa4 = m.dataset === "ga4_pages" ? fetchPageViews : fetchLandingPage;
+    const fetchGa4 = {
+      ga4_landing_pages: fetchLandingPage,
+      ga4_pages: fetchPageViews,
+      ga4_page_referrers: fetchPageReferrers,
+    }[m.dataset];
     const res = await fetchGa4({
       accessToken,
       property: m.property,

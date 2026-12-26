@@ -119,6 +119,31 @@ const pageViewsInput = z.strictObject({
   limit: limitArg,
 });
 
+const pageReferrersInput = z.strictObject({
+  ...periodArgs,
+  group_by: z
+    .enum(["referrer_page", "referrer_host", "source", "page", "date"])
+    .default("referrer_page")
+    .describe(
+      "集計の単位。referrer_page は参照元のホストとパス、referrer_host は参照元のホスト、source はセッションの参照元・メディア・広告のコンテンツ（utm_source・utm_medium・utm_content）、page は表示されたページ（ホスト名とパス）、date は日付",
+    ),
+  host_name: z.string().min(1).max(2048).optional().describe("表示されたページのホスト名（完全一致）"),
+  page_path: z
+    .string()
+    .min(1)
+    .max(2048)
+    .optional()
+    .describe("表示されたページのパス（クエリ文字列を含まない。そのままの値と、%2F・%3F・%23 以外をデコードした値の両方に一致）"),
+  referrer_host: z.string().min(1).max(253).optional().describe("参照元のホスト（小文字で完全一致。例 www.example.com）"),
+  referrer_path_prefix: z
+    .string()
+    .min(1)
+    .max(2048)
+    .optional()
+    .describe("参照元のパスの先頭（前方一致。例 /blog/）。日本語などはパーセントエンコードした形で指定します"),
+  limit: limitArg,
+});
+
 type PeriodInput = {
   start_date: string;
   end_date: string;
@@ -285,10 +310,10 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
     {
       title: "Get sync status",
       description:
-        "サイトの Search Console・GA4 の取り込み状況を返します。データセット（gsc_pages・gsc_queries・ga4_landing_pages・ga4_pages）ごとに、今のプロパティ、取得済みの最新の日、速報値の開始日、取得済みの日数、打ち切りの日数、待ち・実行中・失敗の日数と最近の失敗を返します。" +
+        "サイトの Search Console・GA4 の取り込み状況を返します。データセット（gsc_pages・gsc_queries・ga4_landing_pages・ga4_pages・ga4_page_referrers）ごとに、今のプロパティ、取得済みの最新の日、速報値の開始日、取得済みの日数、打ち切りの日数、待ち・実行中・失敗の日数と最近の失敗を返します。" +
         "あわせて日付のタイムゾーン（time_zone・time_zone_known）・期待される最新日（expected_latest_date）・確定の判定根拠（state_basis）・毎日取り直す日数（refresh_days）を返します。" +
         "recent_days は期待される最新日から遡る14日の状態（final・provisional・pending・failed・missing）で、final_through はそのうち確定が途切れずに続く最後の日です。" +
-        "サイト全体の final_through は設定済みのデータセット（ga4_pages を含む）ごとの値の最小で、すべてのデータセットで確定している日までです。各値はそれぞれのタイムゾーンの日付です。" +
+        "サイト全体の final_through は設定済みのデータセット（ga4_pages を含み、ga4_page_referrers を除く）ごとの値の最小で、それらのデータセットで確定している日までです。各値はそれぞれのタイムゾーンの日付です。" +
         "Search Console は API が未確定とした日を速報値にします（行のない日は経過日数で推定）。GA4 の確定は経過日数による推定で API の保証ではありません。" +
         "週・月などの期間を比べるときは、データセットごとの最新日が違っても final_through 以前の同じ完了した期間を使ってください。" +
         "final_through は直近14日だけで決まるため、期間全体の完了は集計ツールの coverage で確かめてください。" +
@@ -589,6 +614,121 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
             ...(currentImported ? pageViewMetrics(result.totals) : NULL_PAGE_VIEW_METRICS),
             ...(compared
               ? { previous: previousImported ? pageViewMetrics(result.previousTotals ?? {}) : NULL_PAGE_VIEW_METRICS }
+              : {}),
+          },
+          coverage,
+          notes,
+        });
+      }),
+  );
+
+  server.registerTool(
+    "query_page_referrers",
+    {
+      title: "Query page referrers",
+      description:
+        "取り込んだ GA4 のページの表示回数を、どこから来たか（参照元のページ・ホスト、セッションの参照元・メディア・広告のコンテンツ）ごとに集計して返します。" +
+        "記事からランディングページへの移動を見るときは、page_path にランディングページのパスを指定し、group_by を referrer_page にします。" +
+        "views は表示されたページの screenPageViews で、リンクのクリック数ではありません（再読み込みや戻るでも増えます）。" +
+        "参照元（referrer_host・referrer_path）はブラウザが送ったリファラーのホストとパスで、クエリ文字列とフラグメントは保存していません。referrer_path はパーセントエンコードされた形です。www の有無などホストが違えば別の参照元です。別のサイトからの移動は、ブラウザの既定ではオリジンだけが届くため referrer_path が / になります。別のサイトのどのページから来たかは、リンクの utm_content（group_by が source の session_ad_content）で区別します。" +
+        "source の値はセッション単位で、そのセッションの最初の参照元です。参照元がない表示（直接の訪問など）は referrer_host が空文字です。" +
+        "期間は開始日と終了日を含み、GA4 のプロパティのタイムゾーンの日付です。比較する期間を指定すると、各行と合計に previous を付けます。coverage に期間内の取得済み・速報値・未取得の日と thresholded_days を返します。取得済みの日がない期間の合計は null です。期間は 400 日までです。" +
+        UNTRUSTED_DATA_NOTE,
+      inputSchema: pageReferrersInput,
+      annotations: readOnlyAnnotations,
+    },
+    (args) =>
+      safely("query_page_referrers", { userId: deps.user.id, siteId: args.site_id }, async () => {
+        const periods = checkPeriods(args);
+        if (isError(periods)) return periods;
+        if (args.group_by === "date" && periods.previous !== null) {
+          return toolError("invalid_argument", compareDateMessage);
+        }
+        const tooLong = checkLength(periods, MAX_DAYS, "集計の期間は 400 日までです");
+        if (tooLong) return tooLong;
+        const site = await findSite(db, args.site_id);
+        if (!site) return toolError("not_found", siteNotFound);
+        if (site.ga4PropertyId === null) return toolError("not_configured", "GA4 のプロパティが設定されていません");
+
+        const keys = {
+          referrer_page: ["referrer_host", "referrer_path"],
+          referrer_host: ["referrer_host"],
+          source: ["session_source", "session_medium", "session_ad_content"],
+          page: ["host_name", "page_path"],
+          date: ["date"],
+        }[args.group_by];
+        const filters: AggregateQuery["filters"] = [];
+        if (args.host_name !== undefined) filters.push({ sql: "host_name = ?", values: [args.host_name] });
+        if (args.page_path !== undefined) {
+          filters.push({
+            sql: "page_path IN (SELECT value FROM json_each(?))",
+            values: [JSON.stringify(pagePathVariants(args.page_path))],
+          });
+        }
+        if (args.referrer_host !== undefined) {
+          filters.push({ sql: "referrer_host = ?", values: [args.referrer_host.toLowerCase()] });
+        }
+        // substr instead of LIKE, so that % and _ match as they are.
+        if (args.referrer_path_prefix !== undefined) {
+          filters.push({
+            sql: "substr(referrer_path, 1, length(?)) = ?",
+            values: [args.referrer_path_prefix, args.referrer_path_prefix],
+          });
+        }
+        const { result, coverage } = await aggregate(
+          db,
+          {
+            table: "ga4_page_referrer_daily",
+            siteId: site.id,
+            property: site.ga4PropertyId,
+            keys,
+            metrics: [{ name: "views", expr: "views" }],
+            filters,
+            current: periods.current,
+            previous: periods.previous,
+            orderBy: args.group_by === "date" ? null : "views",
+            limit: args.limit,
+          },
+          "ga4_page_referrers",
+          null,
+          clock.now(),
+          true,
+        );
+        const compared = periods.previous !== null;
+        const currentImported = coverage.current.available_days > 0;
+        const previousImported = (coverage.previous?.available_days ?? 0) > 0;
+        const notes = [
+          "GA4 の日付はプロパティのタイムゾーンです。",
+          "views は表示されたページの表示回数で、リンクのクリック数ではありません。",
+          "参照元のページには、記事末尾の案内だけでなく本文中のリンクや記事以外のページからの移動も含みます。記事だけを見るときは referrer_path_prefix で絞ってください。",
+          "別のサイトからの移動は、ブラウザの既定ではリファラーがオリジンだけになるため、referrer_path は / になります。",
+          ga4EstimateNote,
+        ];
+        if (hasProvisional(coverage)) notes.push(provisionalNote);
+        if (coverage.current.truncated_days > 0 || (coverage.previous?.truncated_days ?? 0) > 0) notes.push(truncatedNote);
+        if (hasPending(coverage)) notes.push(pendingNote);
+        if (hasUpcoming(coverage)) notes.push(upcomingNote);
+        if ((coverage.current.thresholded_days ?? 0) > 0 || (coverage.previous?.thresholded_days ?? 0) > 0) {
+          notes.push(thresholdedNote);
+        }
+        const viewsOf = (values: MetricValues | null) => ({ views: Math.round(values?.views ?? 0) });
+        return ok({
+          site_id: site.id,
+          group_by: args.group_by,
+          start_date: periods.current.start,
+          end_date: periods.current.end,
+          compare_start_date: periods.previous?.start ?? null,
+          compare_end_date: periods.previous?.end ?? null,
+          rows: result.rows.map((row) => ({
+            ...row.keys,
+            ...viewsOf(row.values),
+            // An imported previous period without the row had no views of it: 0, not unknown.
+            ...(compared ? { previous: previousImported ? viewsOf(row.previous) : null } : {}),
+          })),
+          totals: {
+            views: currentImported ? Math.round(result.totals.views ?? 0) : null,
+            ...(compared
+              ? { previous: { views: previousImported ? Math.round(result.previousTotals?.views ?? 0) : null } }
               : {}),
           },
           coverage,

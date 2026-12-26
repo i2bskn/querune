@@ -7,6 +7,8 @@ import { propertyOf, REFRESH_DAYS, type Dataset, type SiteProperties } from "./e
 import { datasetDayOf, ga4TimeZoneKey, ga4TimeZonesStatement } from "./time-zones";
 
 const RECENT_FAILURES = 10;
+// The datasets that the final_through of the whole site does not wait for.
+const SITE_FINAL_THROUGH_EXCLUDED: readonly Dataset[] = ["ga4_page_referrers"];
 const RECENT_DAYS = 14;
 // Yesterday in any time zone is between 2 days before and the day of today in UTC, so the RECENT_DAYS days to it are
 // within these days around today in UTC.
@@ -79,7 +81,7 @@ export async function getSyncStatus(db: D1Database, site: SiteProperties, now: n
   const ga4 = site.ga4PropertyId;
   // A NULL property matches nothing.
   const currentProperty = `site_id = ? AND (
-    (dataset IN ('gsc_pages', 'gsc_queries') AND property = ?) OR (dataset IN ('ga4_landing_pages', 'ga4_pages') AND property = ?)
+    (dataset IN ('gsc_pages', 'gsc_queries') AND property = ?) OR (dataset IN ('ga4_landing_pages', 'ga4_pages', 'ga4_page_referrers') AND property = ?)
   )`;
   const today = todayUtc(now);
   const zones = ga4TimeZonesStatement(db, site.id);
@@ -188,7 +190,11 @@ export async function getSyncStatus(db: D1Database, site: SiteProperties, now: n
       ...freshness,
     };
   });
-  const configured = datasets.filter((dataset) => dataset.configured);
+  // ga4_page_referrers is left out: it was added later, and a site whose earlier days were never imported for it would
+  // otherwise have no final_through until they are.
+  const configured = datasets.filter(
+    (dataset) => dataset.configured && !SITE_FINAL_THROUGH_EXCLUDED.includes(dataset.dataset),
+  );
   let siteFinalThrough: string | null = null;
   if (configured.length > 0 && configured.every((dataset) => dataset.final_through !== null)) {
     siteFinalThrough = configured.map((dataset) => dataset.final_through as string).sort()[0] ?? null;

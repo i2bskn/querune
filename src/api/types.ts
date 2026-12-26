@@ -52,7 +52,7 @@ export type GoogleStatus = {
   error: "invalid" | null;
 };
 
-export type SyncDataset = "gsc_pages" | "gsc_queries" | "ga4_landing_pages" | "ga4_pages";
+export type SyncDataset = "gsc_pages" | "gsc_queries" | "ga4_landing_pages" | "ga4_pages" | "ga4_page_referrers";
 
 // POST /api/v1/sites/:id/sync. Both dates are included, up to 90 days.
 export type SyncRequest = {
@@ -133,12 +133,13 @@ export type DatasetSyncStatus = {
   final_through: string | null;
 };
 
-// GET /api/v1/sites/:id/sync. datasets is always gsc_pages, gsc_queries, ga4_landing_pages, ga4_pages.
+// GET /api/v1/sites/:id/sync. datasets is always gsc_pages, gsc_queries, ga4_landing_pages, ga4_pages,
+// ga4_page_referrers.
 export type SyncStatus = {
   site_id: string;
   datasets: DatasetSyncStatus[];
-  // The earliest final_through of the configured datasets (as date strings, each in the time zone of its dataset).
-  // null if any of them is null, or without a configured dataset.
+  // The earliest final_through of the configured datasets other than ga4_page_referrers (as date strings, each in the
+  // time zone of its dataset). null if any of them is null, or without such a configured dataset.
   final_through: string | null;
 };
 

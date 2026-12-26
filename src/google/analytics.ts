@@ -1,11 +1,12 @@
-// The GA4 Data API (runReport): one page of one day, either the sessions by landing page and channel group or the
-// views by host name and page path.
+// The GA4 Data API (runReport): one page of one day, either the sessions by landing page and channel group, the
+// views by host name and page path, or the views by page and where they came from.
 
 import { PAGE_ROWS, postGoogle, type GoogleFailure } from "./api";
 
 // [landingPage, sessionDefaultChannelGroup, sessions, engagedSessions, keyEvents], in the order of the columns of
-// ga4_landing_daily; or [hostName, pagePath, screenPageViews, userEngagementDuration], in the order of the columns of
-// ga4_page_daily.
+// ga4_landing_daily; [hostName, pagePath, screenPageViews, userEngagementDuration], in the order of the columns of
+// ga4_page_daily; or [hostName, pagePath, referrerKey, sessionSource, sessionMedium, sessionManualAdContent,
+// referrerHost, referrerPath, screenPageViews], in the order of the columns of ga4_page_referrer_daily.
 export type AnalyticsRow = (string | number)[];
 
 // thresholded: the response says that rows may be missing because of thresholding (subjectToThresholding) or were
@@ -111,4 +112,46 @@ export function fetchLandingPage(params: PageParams): Promise<AnalyticsPage> {
 // throws.
 export function fetchPageViews(params: PageParams): Promise<AnalyticsPage> {
   return runReportPage(params, ["hostName", "pagePath"], ["screenPageViews", "userEngagementDuration"]);
+}
+
+// The lowercase host and the path (without the query string and the fragment) of a page referrer, or "" and "" when it
+// is not an http(s) URL (none: "" or "(not set)").
+export function splitReferrer(referrer: string): { host: string; path: string } {
+  let url: URL;
+  try {
+    url = new URL(referrer);
+  } catch {
+    return { host: "", path: "" };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return { host: "", path: "" };
+  return { host: url.hostname.toLowerCase(), path: url.pathname };
+}
+
+// The SHA-256 of a referrer as lowercase hex: the key of its rows, which keeps distinct referrers apart without
+// storing their query strings.
+export async function referrerKey(referrer: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(referrer));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// The views of date by host name, page path, page referrer and the session source, medium and manual ad content
+// (utm_content). No query string is kept: the page path has none (pagePath), and the referrer is replaced by its key
+// (referrerKey), its host and its path (splitReferrer). The rows are not merged: each keeps a key of its own, as GA4
+// returned it. Never throws.
+export async function fetchPageReferrers(params: PageParams): Promise<AnalyticsPage> {
+  const page = await runReportPage(
+    params,
+    ["hostName", "pagePath", "pageReferrer", "sessionSource", "sessionMedium", "sessionManualAdContent"],
+    ["screenPageViews"],
+  );
+  if (!page.ok) return page;
+  const rows: AnalyticsRow[] = [];
+  for (const row of page.rows) {
+    const [hostName, pagePath, referrer, source, medium, adContent] = row.slice(0, 6).map(String);
+    const views = row[6] as number;
+    const { host, path } = splitReferrer(referrer ?? "");
+    const key = await referrerKey(referrer ?? "");
+    rows.push([hostName ?? "", pagePath ?? "", key, source ?? "", medium ?? "", adContent ?? "", host, path, views]);
+  }
+  return { ...page, rows };
 }
